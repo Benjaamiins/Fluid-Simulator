@@ -12,14 +12,8 @@ ORIGIN = pg.Vector3(0, 0, 0)
 EPSILON = 1e-10
 
 objects = []
-objects.append(Object(100, 450, 1, 0, 20.0))
-objects.append(Object(800, 400, -1, 0, 20.0))
-
-def normalize(vector : pg.Vector3):
-    if vector.length() == 0:
-        print("Uh oh")
-    else:
-        return vector.normalize()
+objects.append(Object(100, 450, 0, 0, 20.0))
+objects.append(Object(800, 400, 0, 0, 20.0))
 
 def triple_product(a: pg.Vector3, b: pg.Vector3, c: pg.Vector3):
     return b * a.dot(c) - a * b.dot(c)
@@ -28,7 +22,7 @@ def lineCase(simplex, dir):
     B, A = simplex
     AB, AO = B - A, ORIGIN - A
     dir = triple_product(AB, AO, AB)
-    if dir.length() == 0:
+    if dir.length() == 0: #Incase AB and AO are parallel
         dir = AB.cross(pg.Vector3(1, 0, 0))
         if dir.length() == 0:
             dir = AB.cross(pg.Vector3(0, 1, 0))
@@ -60,7 +54,8 @@ def support(s1 : Object, s2: Object, dir : pg.Vector3): #Circle of r = 50 only
     return s1fp - s2fp
 
 def GJK(s1: Object, s2: Object):
-    dir = (s1.pos - s2.pos).normalize()
+    posDif = s1.pos - s2.pos
+    dir = posDif.normalize() if posDif.length() > EPSILON else pg.Vector3(1, 0, 0)
     simplex = [support(s1, s2, dir)]
 
     dir = (ORIGIN - simplex[0]).normalize()
@@ -82,6 +77,9 @@ def EPA(s1, s2, simplex):
     minNorm = pg.Vector3()
     minIndex = 0
 
+    A = pg.Vector3()
+    B = pg.Vector3()
+
     while True:
         #1 - For every edge, track normal, min dist, insertion index
         for a in range(len(polytope)):
@@ -93,7 +91,6 @@ def EPA(s1, s2, simplex):
             edge = A - B
 
             norm = pg.Vector3(edge.y, -edge.x, 0).normalize()
-
             dist = norm.dot(A)
             index = b
 
@@ -118,19 +115,19 @@ def EPA(s1, s2, simplex):
 
         polytope.insert(minIndex, p)
 
-        
-
-
 while running:
     for event in pg.event.get():
         if event.type == pg.QUIT:
             running = False
 
+    mouse_x, mouse_y = pg.mouse.get_pos()
+
+    objects[0].setPos(mouse_x, mouse_y)
     screen.fill("black")
     collision, simplex = GJK(objects[0], objects[1])
     if collision:
         colour = "red"
-        print(EPA(objects[0], objects[1], simplex))
+        #print(EPA(objects[0], objects[1], simplex))
     else:
         colour = "white"
 

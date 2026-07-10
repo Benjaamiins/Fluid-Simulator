@@ -1,10 +1,10 @@
 import pygame as pg
 
 class Object:
-    def __init__(self, pxIn: float, pyIn: float, vxIn, vyIn, massIn: float):
-        self.pos = pg.Vector3(pxIn, pyIn, 0)
-        self.vel = pg.Vector3(vxIn, vyIn, 0)
-        self.mass = massIn
+    def __init__(self, x: float, y: float, vx, vy, mass: float):
+        self.pos = pg.Vector3(x, y, 0)
+        self.vel = pg.Vector3(vx, vy, 0)
+        self.mass = mass
 
         #self.verts = [(50, 50, 0), (50, -50, 0), (-50, -50, 0), (-50, 50, 0)]
 
@@ -19,3 +19,6 @@ class Object:
 
     def update(self):
         self.pos += self.vel
+
+    def setPos(self, newX, newY):
+        self.pos = pg.Vector3(newX, newY, 0)
