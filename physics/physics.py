@@ -1,19 +1,24 @@
 import pygame as pg
-from object import Object
+from object import *
+
+WIDTH = 1440
+HEIGHT = 1080
 
 pg.init()
-screen = pg.display.set_mode((1440, 1080))
+screen = pg.display.set_mode((WIDTH, HEIGHT))
 clock = pg.time.Clock()
 running = True
 dt = 0
 
 ORIGIN = pg.Vector3(0, 0, 0)
 
-EPSILON = 1e-10
+EPSILON = 1e-3
 
 objects = []
-objects.append(Object(100, 450, 0, 0, 20.0))
-objects.append(Object(800, 400, 0, 0, 20.0))
+objects.append(Circle(800, 400, 0, 30, "Blue"))
+objects.append(Polygon(500, 700, 0, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)]))
+objects.append(Circle(100, 450, 0, 50, "White"))
+objects.append(Circle(900, 500, 0, 70, "Purple"))
 
 def triple_product(a: pg.Vector3, b: pg.Vector3, c: pg.Vector3):
     return b * a.dot(c) - a * b.dot(c)
@@ -22,10 +27,11 @@ def lineCase(simplex, dir):
     B, A = simplex
     AB, AO = B - A, ORIGIN - A
     dir = triple_product(AB, AO, AB)
-    if dir.length() == 0: #Incase AB and AO are parallel
-        dir = AB.cross(pg.Vector3(1, 0, 0))
-        if dir.length() == 0:
-            dir = AB.cross(pg.Vector3(0, 1, 0))
+    if dir.length() < EPSILON: #Incase AB and AO are parallel
+        dir = pg.Vector3(AB.y, -AB.x, 0)
+        if dir.length() < EPSILON:
+            print("This shouldnt happen")
+            dir = pg.Vector3(-AB.y, AB.x, 0)
     return False, dir.normalize()
 
 def triangleCase(simplex, dir):
@@ -48,13 +54,14 @@ def handleSimplex(simplex, dir):
         return lineCase(simplex, dir)
     return triangleCase(simplex, dir)
 
-def support(s1 : Object, s2: Object, dir : pg.Vector3): #Circle of r = 50 only
-    s1fp = s1.pos + (50 * dir) #s1fp = s1.furthestPoint(dir)
-    s2fp = s2.pos + (50 * -dir) #s2fp = s2.furthestPoint(-dir)
+def support(s1, s2, dir : pg.Vector3): #Circle of r = 50 only
+    dir = dir.normalize()
+    s1fp = s1.furthestPoint(dir)
+    s2fp = s2.furthestPoint(-dir)
     return s1fp - s2fp
 
 def GJK(s1: Object, s2: Object):
-    posDif = s1.pos - s2.pos
+    posDif = s1.getPos() - s2.getPos()
     dir = posDif.normalize() if posDif.length() > EPSILON else pg.Vector3(1, 0, 0)
     simplex = [support(s1, s2, dir)]
 
@@ -80,8 +87,10 @@ def EPA(s1, s2, simplex):
     A = pg.Vector3()
     B = pg.Vector3()
 
-    while True:
-        #1 - For every edge, track normal, min dist, insertion index
+    for _ in range(20): #Max iterations
+        minDist = float("inf")
+        
+        #1 - Find insertion index, min distance and normal of closest endge
         for a in range(len(polytope)):
             b = (a + 1) % len(polytope)
 
@@ -89,31 +98,41 @@ def EPA(s1, s2, simplex):
             B = polytope[b]
 
             edge = A - B
-
+            if edge.length() < EPSILON:
+                print("It broke :(")
+                break
             norm = pg.Vector3(edge.y, -edge.x, 0).normalize()
             dist = norm.dot(A)
-            index = b
+
+            if dist < 0: #Make sure its outwards facing
+                dist = -dist
+                norm = -norm
 
             if dist < minDist:
                 minDist = dist
                 minNorm = norm
-                minIndex = index
-
-        #2 - Use support function using normal as dir
+                minIndex = b
+        
+        #2 - Run support function using normal as dir
         p = support(s1, s2, minNorm)
 
-        #3 - if norm.dot(p) > norm.dot(A):
-                #insert point p to polytope
-                #repeat from step 1
-            #else:
-                #return since this is the closest edge which borders the minkowski difference
-        if minNorm.dot(p) - minNorm.dot(A) < EPSILON:
+        #3 - Check if we converged
+        if abs(minDist - minNorm.dot(p)) < EPSILON:
+            #The polytope has converged, any more points add negligible precision
+
+            drawPolytope(screen, polytope)
             return minDist, minNorm
         
-        if minDist < EPSILON:
-            return minDist, minNorm
-
         polytope.insert(minIndex, p)
+
+    drawPolytope(screen, polytope)
+    return minDist, minNorm
+
+def drawPolytope(screen, polytope):
+    for a in range(len(polytope)):
+        b = (a + 1) % len(polytope)
+        pg.draw.line(screen, "Orange", polytope[a][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2), polytope[b][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2))
+    pg.draw.circle(screen, "Red", pg.Vector2(WIDTH // 2, HEIGHT // 2), 5)
 
 while running:
     for event in pg.event.get():
@@ -124,16 +143,18 @@ while running:
 
     objects[0].setPos(mouse_x, mouse_y)
     screen.fill("black")
-    collision, simplex = GJK(objects[0], objects[1])
-    if collision:
-        colour = "red"
-        #print(EPA(objects[0], objects[1], simplex))
-    else:
-        colour = "white"
+
+    #Least number of checks - see collision table
+    for i in range(len(objects)):
+        for j in range(i):
+            collision, simplex = GJK(objects[i], objects[j])
+            if collision:
+                dist, norm = EPA(objects[i], objects[j], simplex)
+                #print(objects[i].getColour(), objects[j].getColour(), dist)
 
     for object in objects:
         object.update()
-        object.draw(screen, colour)
+        object.draw(screen)
 
     pg.display.flip()
 

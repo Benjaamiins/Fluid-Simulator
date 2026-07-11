@@ -1,24 +1,53 @@
 import pygame as pg
 
 class Object:
-    def __init__(self, x: float, y: float, vx, vy, mass: float):
-        self.pos = pg.Vector3(x, y, 0)
-        self.vel = pg.Vector3(vx, vy, 0)
-        self.mass = mass
-
-        #self.verts = [(50, 50, 0), (50, -50, 0), (-50, -50, 0), (-50, 50, 0)]
+    def __init__(self, x: float, y: float, density: float, colour: str):
+        self._pos = pg.Vector3(x, y, 0)
+        self._vel = pg.Vector3(0, 0, 0)
+        self._density = density
+        self._colour = colour
 
     def stats(self):
-        print(f"pX: {self.pos.x}, pY: {self.pos.y}")
-        print(f"vX: {self.vel.x}, vY: {self.vel.y}")
-        print(f"Mass: {self.mass}")
-
-    def draw(self, screen, colour):
-        #pg.draw.polygon(screen, "White", [pg.Vector3(vert + self.pos)[:2] for vert in self.verts])
-        pg.draw.circle(screen, colour, self.pos[:2], 50)
+        print(f"pX: {self._pos.x}, pY: {self._pos.y}")
+        print(f"vX: {self._vel.x}, vY: {self._vel.y}")
+        print(f"Density: {self._density}")
+        print(f"Colour: {self._colour}")
 
     def update(self):
-        self.pos += self.vel
+        self._pos += self._vel
 
-    def setPos(self, newX, newY):
-        self.pos = pg.Vector3(newX, newY, 0)
+    def setPos(self, x: float, y: float):
+        self._pos = pg.Vector3(x, y, 0)
+
+    def setVel(self, x: float, y: float):
+        self._vel = pg.Vector3(x, y, 0)
+
+    def getPos(self) -> pg.Vector3:
+        return self._pos
+    
+    def getColour(self) -> str:
+        return self._colour
+
+class Circle(Object):
+    def __init__(self, x: float, y: float, density: float, radius: float, colour: str):
+        super().__init__(x, y, density, colour)
+        self._radius = radius
+
+    def draw(self, screen):
+        pg.draw.circle(screen, self._colour, self._pos[:2], self._radius)
+
+    def furthestPoint(self, dir: pg.Vector3) -> pg.Vector3:
+        return self.getPos() + (self._radius * dir)
+    
+class Polygon(Object):
+    def __init__(self, x: float, y: float, density: float, colour: str, vertices: list):
+        super().__init__(x, y, density, colour)
+        self._local_verts = [pg.Vector3(vert[0], vert[1], 0) for vert in vertices]
+
+    def draw(self, screen):
+        world_verts = [vert + self.getPos() for vert in self._local_verts]
+        pg.draw.polygon(screen, self._colour, [(p.x, p.y) for p in world_verts])
+
+    def furthestPoint(self, dir: pg.Vector3) -> pg.Vector3:
+        world_verts = [vert + self.getPos() for vert in self._local_verts]
+        return max(world_verts, key=lambda v: v.dot(dir))
