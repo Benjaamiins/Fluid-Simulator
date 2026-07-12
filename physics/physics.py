@@ -3,22 +3,26 @@ from object import *
 
 WIDTH = 1440
 HEIGHT = 1080
+ORIGIN = pg.Vector3(0, 0, 0)
+EPSILON = 1e-3
+
+running = True
+dt = 0
+
+mouse_x, mouse_y = 0, 0
 
 pg.init()
 screen = pg.display.set_mode((WIDTH, HEIGHT))
 clock = pg.time.Clock()
-running = True
-dt = 0
 
-ORIGIN = pg.Vector3(0, 0, 0)
-
-EPSILON = 1e-3
+font = pg.font.Font('freesansbold.ttf', 32)
 
 objects = []
-objects.append(Circle(800, 400, 0, 30, "Blue"))
-objects.append(Polygon(500, 700, 0, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)]))
-objects.append(Circle(100, 450, 0, 50, "White"))
-objects.append(Circle(900, 500, 0, 70, "Purple"))
+objects.append(Circle(900, 200, 20, 30, "Blue", False))
+objects.append(Polygon(500, 700, 40, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)], False))
+objects.append(Circle(100, 450, 60, 50, "White", False))
+objects.append(Circle(900, 500, 100, 70, "Purple", False))
+objects.append(Rect(720, 1080, 1440, 20, 10, "White", True))
 
 def triple_product(a: pg.Vector3, b: pg.Vector3, c: pg.Vector3):
     return b * a.dot(c) - a * b.dot(c)
@@ -120,12 +124,12 @@ def EPA(s1, s2, simplex):
         if abs(minDist - minNorm.dot(p)) < EPSILON:
             #The polytope has converged, any more points add negligible precision
 
-            drawPolytope(screen, polytope)
+            #drawPolytope(screen, polytope)
             return minDist, minNorm
         
         polytope.insert(minIndex, p)
 
-    drawPolytope(screen, polytope)
+    #drawPolytope(screen, polytope)
     return minDist, minNorm
 
 def drawPolytope(screen, polytope):
@@ -139,22 +143,44 @@ while running:
         if event.type == pg.QUIT:
             running = False
 
+    #Should add a force towards the mouse
     mouse_x, mouse_y = pg.mouse.get_pos()
+    #objects[0].setPos(pg.Vector3(mouse_x, mouse_y, 0))
 
-    objects[0].setPos(mouse_x, mouse_y)
+    for obj in objects:
+        obj.setAccel(pg.Vector3(0, 63023, 0) * dt)
+
     screen.fill("black")
 
     #Least number of checks - see collision table
     for i in range(len(objects)):
         for j in range(i):
-            collision, simplex = GJK(objects[i], objects[j])
+            #TODO - Check if both are circles first
+            objA : Object = objects[i]
+            objB : Object = objects[j]
+            collision, simplex = GJK(objA, objB)
             if collision:
-                dist, norm = EPA(objects[i], objects[j], simplex)
-                #print(objects[i].getColour(), objects[j].getColour(), dist)
+                dist, norm = EPA(objA, objB, simplex)
+                momentum = ((objA.getMass() * objA.getVel()) + (objB.getMass() * objB.getVel())).length()
+
+                objA.setPos(objA.getPos() + -norm * dist)
+                objB.setPos(objB.getPos() + norm * dist)
+
+                objA.setVel(momentum / objA.getMass() * -norm)
+                objB.setVel(momentum / objB.getMass() * norm)
+
+                print(objA.getColour(), objB.getColour(), momentum)
 
     for object in objects:
-        object.update()
+        object.update(dt)
         object.draw(screen)
+
+
+    text = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
+    textRect = text.get_rect()
+    textRect.topleft = (0, 0)
+    #textRect.center = (0, 0)
+    screen.blit(text, textRect)
 
     pg.display.flip()
 
