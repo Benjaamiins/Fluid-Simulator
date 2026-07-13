@@ -1,128 +1,72 @@
-import pygame
-import math
+import pygame as pg
+from object import *
+from simulator import *
+from options import *
 
-pygame.init()
-screen = pygame.display.set_mode((1440, 1080))
-clock = pygame.time.Clock()
 running = True
 dt = 0
 
-particle_radius = 10
-gravity = -9.81 * 30
+mouse_x, mouse_y = 0, 0
+objects = []
 
-pos_x = []
-pos_y = []
-vel_x = []
-vel_y = []
+pg.init()
+screen = pg.display.set_mode((WIDTH, HEIGHT))
+clock = pg.time.Clock()
+font = pg.font.Font('freesansbold.ttf', 32)
 
-walls = [
-    {
-        "cx": 1060,
-        "cy": 690,
-        "hx": 10,
-        "hy": 200
-    },
-    {
-        "cx": 380,
-        "cy": 690,
-        "hx": 10,
-        "hy": 200
-    },
-    {
-        "cx": 720,
-        "cy": 900,
-        "hx": 350,
-        "hy": 10
-    }
-]
+#Walls
+objects.append(Rect(720, 0, 1440, 20, 10, "White", True)) #Top
+objects.append(Rect(720, 1080, 1440, 20, 10, "White", True)) #Bottom
+objects.append(Rect(0, 540, 20, 1080, 10, "White", True)) #Left
+objects.append(Rect(1440, 540, 20, 1080, 10, "White", True)) #Right
 
-def generateParticles(num_x, num_y, spacing):
-    spawn_x = screen.get_width() / 2
-    spawn_y = screen.get_height() / 2
+#Objects
+objects.append(Circle(850, 200, 20, 30, "Blue", False))
+objects.append(Polygon(500, 700, 40, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)], False))
+objects.append(Circle(100, 450, 60, 50, "White", False))
+objects.append(Circle(900, 500, 100, 70, "Purple", False))
 
-    spacing += 2 * particle_radius
-
-    for x in range(-num_x // 2, num_x // 2):
-        for y in range(-num_y // 2, num_y // 2):
-            pos_x.append(spawn_x + (x * spacing))
-            pos_y.append(spawn_y + (y * spacing))
-            vel_x.append(0)
-            vel_y.append(0)
-
-#Signed distance field for a rect with no rotation
-def sdf_box(px, py, cx, cy, hx, hy): #Point XY, Rect center XY, Rect lengths/2
-    dx = abs(px - cx) - hx - particle_radius
-    dy = abs(py - cy) - hy - particle_radius
-
-    ax = max(dx, 0.0)
-    ay = max(dy, 0.0)
-
-    outside = math.sqrt(ax*ax + ay*ay)
-    inside = min(max(dx, dy), 0.0)
-
-    return outside + inside
-
-generateParticles(10, 10, 20)
+for obj in objects:
+        obj.accel = pg.Vector3(0, 1000, 0)
 
 while running:
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
+    for event in pg.event.get():
+        if event.type == pg.QUIT:
             running = False
 
+        if event.type == pg.MOUSEBUTTONDOWN:
+            if pg.mouse.get_pressed()[0]: #Left
+                newObj = Circle(mouse_x, mouse_y, 60, 50, "White", False)
+                newObj.accel = pg.Vector3(0, 1000, 0)
+                objects.append(newObj)
+
+    mouse_x, mouse_y = pg.mouse.get_pos()
     screen.fill("black")
 
+    #Least number of checks - see collision table
+    for i in range(len(objects)):
+        for j in range(i):
+            objA : Object = objects[i]
+            objB : Object = objects[j]
 
-    #drawing walls
-    for wall in walls:
-        #expected center at (400, 880)
+            #TODO - Broad phase checks
 
-        cx = wall["cx"]
-        cy = wall["cy"]
-        hx = wall["hx"]
-        hy = wall["hy"]
+            collision, simplex = GJK(objA, objB)
+            if collision:
+                dist, norm = EPA(objA, objB, simplex)
+                resolveCollision(objA, objB, dist, norm)
 
-        wall = (cx - hx, cy - hy, hx * 2, hy * 2)
-        pygame.draw.rect(screen, "white", wall)
- 
-    #debugging
-    if pygame.mouse.get_pressed()[0]:
-        mouse_x, mouse_y = pygame.mouse.get_pos()
-        #print(mouse_x, mouse_y)
-        #print(dist)
-        
-        wall_dist = []
-        for wall in walls:
-            wall_dist.append(sdf_box(mouse_x, mouse_y, wall["cx"], wall["cy"], wall["hx"], wall["hy"]))
-        
-        dist = min(wall_dist)
+    for object in objects:
+        object.update(dt)
+        object.draw(screen)
 
-        if dist < 0:
-            colour = (255, 0, 0)
-        else:
-            colour = (0, 255, 0)
-        pygame.draw.circle(screen, colour, [mouse_x, mouse_y], 10)
+    text = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
+    textRect = text.get_rect()
+    textRect.topleft = (0, 0)
+    screen.blit(text, textRect)
 
-    #drawing + updating particles
-    for particle in range(len(pos_x)):
-        vel_y[particle] += gravity * dt
-        pos_x[particle] -= vel_x[particle] * dt
-        pos_y[particle] -= vel_y[particle] * dt
-
-        wall_dist = []
-        for wall in walls:
-            wall_dist.append(sdf_box(pos_x[particle], pos_y[particle], wall["cx"], wall["cy"], wall["hx"], wall["hy"]))
-        
-        dist = min(wall_dist)
-        
-        if dist < 0:
-            colour = (255, 0, 0)
-        else:
-            colour = (0, 180, 255)
-
-        pygame.draw.circle(screen, colour, [pos_x[particle], pos_y[particle]], particle_radius)
-
-    pygame.display.flip()
+    pg.display.flip()
 
     dt = clock.tick(180) / 1000
 
-pygame.quit()
+pg.quit()

@@ -1,28 +1,6 @@
 import pygame as pg
 from object import *
-
-WIDTH = 1440
-HEIGHT = 1080
-ORIGIN = pg.Vector3(0, 0, 0)
-EPSILON = 1e-3
-
-running = True
-dt = 0
-
-mouse_x, mouse_y = 0, 0
-
-pg.init()
-screen = pg.display.set_mode((WIDTH, HEIGHT))
-clock = pg.time.Clock()
-
-font = pg.font.Font('freesansbold.ttf', 32)
-
-objects = []
-objects.append(Circle(900, 200, 20, 30, "Blue", False))
-objects.append(Polygon(500, 700, 40, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)], False))
-objects.append(Circle(100, 450, 60, 50, "White", False))
-objects.append(Circle(900, 500, 100, 70, "Purple", False))
-objects.append(Rect(720, 1080, 1440, 20, 10, "White", True))
+from options import *
 
 def triple_product(a: pg.Vector3, b: pg.Vector3, c: pg.Vector3):
     return b * a.dot(c) - a * b.dot(c)
@@ -65,7 +43,7 @@ def support(s1, s2, dir : pg.Vector3): #Circle of r = 50 only
     return s1fp - s2fp
 
 def GJK(s1: Object, s2: Object):
-    posDif = s1.getPos() - s2.getPos()
+    posDif = s1.pos - s2.pos
     dir = posDif.normalize() if posDif.length() > EPSILON else pg.Vector3(1, 0, 0)
     simplex = [support(s1, s2, dir)]
 
@@ -138,52 +116,28 @@ def drawPolytope(screen, polytope):
         pg.draw.line(screen, "Orange", polytope[a][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2), polytope[b][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2))
     pg.draw.circle(screen, "Red", pg.Vector2(WIDTH // 2, HEIGHT // 2), 5)
 
-while running:
-    for event in pg.event.get():
-        if event.type == pg.QUIT:
-            running = False
+def resolveCollision(objA : Object, objB : Object, dist: float, norm: pg.Vector3):
+    invMassA = 1 / objA.mass if objA.fixed != True else 0
+    invMassB = 1 / objB.mass if objB.fixed != True else 0
 
-    #Should add a force towards the mouse
-    mouse_x, mouse_y = pg.mouse.get_pos()
-    #objects[0].setPos(pg.Vector3(mouse_x, mouse_y, 0))
+    dv = objB.vel - objA.vel
+    vAlongNorm = norm.dot(dv)
 
-    for obj in objects:
-        obj.setAccel(pg.Vector3(0, 63023, 0) * dt)
+    if vAlongNorm >= 0:
+        return #Objects are already seperating
+    
+    e = 0.8 #Restitution, should be a formula
 
-    screen.fill("black")
+    j = -(1 + e) * vAlongNorm
+    j /= invMassA + invMassB
 
-    #Least number of checks - see collision table
-    for i in range(len(objects)):
-        for j in range(i):
-            #TODO - Check if both are circles first
-            objA : Object = objects[i]
-            objB : Object = objects[j]
-            collision, simplex = GJK(objA, objB)
-            if collision:
-                dist, norm = EPA(objA, objB, simplex)
-                momentum = ((objA.getMass() * objA.getVel()) + (objB.getMass() * objB.getVel())).length()
+    impulse = j * norm
+    objA.vel += invMassA * -impulse
+    objB.vel += invMassB * impulse
 
-                objA.setPos(objA.getPos() + -norm * dist)
-                objB.setPos(objB.getPos() + norm * dist)
+    percent = 0.6
+    slop = 0.1
+    correction = (max(dist - slop, 0) / (invMassA + invMassB)) * percent * norm
 
-                objA.setVel(momentum / objA.getMass() * -norm)
-                objB.setVel(momentum / objB.getMass() * norm)
-
-                print(objA.getColour(), objB.getColour(), momentum)
-
-    for object in objects:
-        object.update(dt)
-        object.draw(screen)
-
-
-    text = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
-    textRect = text.get_rect()
-    textRect.topleft = (0, 0)
-    #textRect.center = (0, 0)
-    screen.blit(text, textRect)
-
-    pg.display.flip()
-
-    dt = clock.tick(180) / 1000
-
-pg.quit()
+    objA.pos += invMassA * -correction
+    objB.pos += invMassB * correction
