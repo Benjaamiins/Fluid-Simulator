@@ -141,3 +141,8 @@ def resolveCollision(objA : Object, objB : Object, dist: float, norm: pg.Vector3
 
     objA.pos += invMassA * -correction
     objB.pos += invMassB * correction
+
+def hash_coord(x, y):
+    cell_x = int(x // CELL_SIZE)
+    cell_y = int(y // CELL_SIZE)
+    print(cell_x, cell_y)

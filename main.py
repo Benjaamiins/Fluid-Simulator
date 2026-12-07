@@ -15,16 +15,18 @@ clock = pg.time.Clock()
 font = pg.font.Font('freesansbold.ttf', 32)
 
 #Walls
-objects.append(Rect(720, 0, 1440, 20, 10, "White", True)) #Top
-objects.append(Rect(720, 1080, 1440, 20, 10, "White", True)) #Bottom
-objects.append(Rect(0, 540, 20, 1080, 10, "White", True)) #Left
-objects.append(Rect(1440, 540, 20, 1080, 10, "White", True)) #Right
+objects.append(Rect(WIDTH/2, 0, WIDTH, 20, 10, "White", True)) #Top
+objects.append(Rect(WIDTH/2, HEIGHT, WIDTH, 20, 10, "White", True)) #Bottom
+objects.append(Rect(0, 540, 20, HEIGHT, 10, "White", True)) #Left
+objects.append(Rect(WIDTH, HEIGHT/2, 20, HEIGHT, 10, "White", True)) #Right
 
 #Objects
 objects.append(Circle(850, 200, 20, 30, "Blue", False))
 objects.append(Polygon(500, 700, 40, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)], False))
 objects.append(Circle(100, 450, 60, 50, "White", False))
 objects.append(Circle(900, 500, 100, 70, "Purple", False))
+
+grid = {}
 
 for obj in objects:
         obj.accel = pg.Vector3(0, 1000, 0)
@@ -43,26 +45,32 @@ while running:
     mouse_x, mouse_y = pg.mouse.get_pos()
     screen.fill("black")
 
+
+    for object in objects:
+         x, y, _ = object.pos
+         hash_coord(x, y)
+    """
     #Least number of checks - see collision table
     for i in range(len(objects)):
         for j in range(i):
             objA : Object = objects[i]
             objB : Object = objects[j]
 
-            #TODO - Broad phase checks
-
+            
+            
             collision, simplex = GJK(objA, objB)
             if collision:
                 dist, norm = EPA(objA, objB, simplex)
                 resolveCollision(objA, objB, dist, norm)
-
+    """
+                
     for object in objects:
         object.update(dt)
         object.draw(screen)
 
     text = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
     textRect = text.get_rect()
-    textRect.topleft = (0, 0)
+    textRect.topleft = (20, 20)
     screen.blit(text, textRect)
 
     pg.display.flip()
