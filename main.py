@@ -15,18 +15,24 @@ clock = pg.time.Clock()
 font = pg.font.Font('freesansbold.ttf', 32)
 
 #Walls
-objects.append(Rect(WIDTH/2, 0, WIDTH, 20, 10, "White", True)) #Top
-objects.append(Rect(WIDTH/2, HEIGHT, WIDTH, 20, 10, "White", True)) #Bottom
-objects.append(Rect(0, 540, 20, HEIGHT, 10, "White", True)) #Left
-objects.append(Rect(WIDTH, HEIGHT/2, 20, HEIGHT, 10, "White", True)) #Right
+objects.append(Rect(WIDTH/2, 0, WIDTH, 20, 10, WALL_COLOUR, True)) #Top
+objects.append(Rect(WIDTH/2, HEIGHT, WIDTH, 20, 10, WALL_COLOUR, True)) #Bottom
+objects.append(Rect(0, 540, 20, HEIGHT, 10, WALL_COLOUR, True)) #Left
+objects.append(Rect(WIDTH, HEIGHT/2, 20, HEIGHT, 10, WALL_COLOUR, True)) #Right
 
 #Objects
+for i in range(10):
+    for j in range(10):
+        #objects.append(Circle((i * 35) + 200, (j * 35) + 200, 10, 15, "White", False))
+        #objects.append(Rect((i * 35) + 200, (j * 35) + 200, 10, 10, 15, "White", False))
+        pass
+
 objects.append(Circle(850, 200, 20, 30, "Blue", False))
-objects.append(Polygon(500, 700, 40, "Green", [(50, 50), (50, -50), (-50, -50), (-50, 50)], False))
+objects.append(Rect(500, 700, 50, 50, 100, "Green", False))
 objects.append(Circle(100, 450, 60, 50, "White", False))
 objects.append(Circle(900, 500, 100, 70, "Purple", False))
-
-grid = {}
+"""
+"""
 
 for obj in objects:
         obj.accel = pg.Vector3(0, 1000, 0)
@@ -45,36 +51,30 @@ while running:
     mouse_x, mouse_y = pg.mouse.get_pos()
     screen.fill("black")
 
-
-    for object in objects:
-         x, y, _ = object.pos
-         hash_coord(x, y)
-    """
-    #Least number of checks - see collision table
-    for i in range(len(objects)):
-        for j in range(i):
-            objA : Object = objects[i]
-            objB : Object = objects[j]
-
-            
-            
-            collision, simplex = GJK(objA, objB)
-            if collision:
-                dist, norm = EPA(objA, objB, simplex)
+    step = dt / SUBSTEPS
+    for _ in range(SUBSTEPS):
+        for objA, objB in findPairs(objects):
+            contact = collide(objA, objB)
+            if contact:
+                dist, norm = contact
                 resolveCollision(objA, objB, dist, norm)
-    """
+
+        for object in objects:
+            object.update(step)
                 
     for object in objects:
-        object.update(dt)
         object.draw(screen)
 
-    text = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
-    textRect = text.get_rect()
-    textRect.topleft = (20, 20)
-    screen.blit(text, textRect)
+    text_1 = font.render(f"x: {mouse_x}, y: {mouse_y}", True, "White")
+    textRect_1 = text_1.get_rect().topleft = (5, 5)
+    screen.blit(text_1, textRect_1)
+
+    text_2 = font.render(f"{len(objects) - 4} objects", True, "White")
+    textRect_2 = text_2.get_rect().topleft = (5, 40)
+    screen.blit(text_2, textRect_2)
 
     pg.display.flip()
 
-    dt = clock.tick(180) / 1000
+    dt = min(clock.tick(180) / 1000, MAX_DT)
 
 pg.quit()

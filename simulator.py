@@ -1,4 +1,5 @@
 import pygame as pg
+from collections import defaultdict
 from object import *
 from options import *
 
@@ -36,7 +37,7 @@ def handleSimplex(simplex, dir):
         return lineCase(simplex, dir)
     return triangleCase(simplex, dir)
 
-def support(s1, s2, dir : pg.Vector3): #Circle of r = 50 only
+def support(s1, s2, dir : pg.Vector3):
     dir = dir.normalize()
     s1fp = s1.furthestPoint(dir)
     s2fp = s2.furthestPoint(-dir)
@@ -49,7 +50,7 @@ def GJK(s1: Object, s2: Object):
 
     dir = (ORIGIN - simplex[0]).normalize()
 
-    while True:
+    for _ in range(32):
         A = support(s1, s2, dir)
         if A.dot(dir) < 0:
             return False, simplex
@@ -58,6 +59,8 @@ def GJK(s1: Object, s2: Object):
         if inside:
             return True, simplex
         dir = newDir
+
+    return False, simplex
 
 def EPA(s1, s2, simplex):
     polytope = simplex
@@ -69,7 +72,7 @@ def EPA(s1, s2, simplex):
     A = pg.Vector3()
     B = pg.Vector3()
 
-    for _ in range(20): #Max iterations
+    for _ in range(10): #Max iterations
         minDist = float("inf")
         
         #1 - Find insertion index, min distance and normal of closest endge
@@ -81,8 +84,8 @@ def EPA(s1, s2, simplex):
 
             edge = A - B
             if edge.length() < EPSILON:
-                print("It broke :(")
-                break
+                print("EPA edge length too small")
+                continue
             norm = pg.Vector3(edge.y, -edge.x, 0).normalize()
             dist = norm.dot(A)
 
@@ -110,39 +113,106 @@ def EPA(s1, s2, simplex):
     #drawPolytope(screen, polytope)
     return minDist, minNorm
 
+def collide(objA : Object, objB: Object):
+    #Circle-Circle
+    if isinstance(objA, Circle) and isinstance(objB, Circle):
+        d = objB.pos - objA.pos
+        length = d.length()
+        dist = objA.radius + objB.radius - length
+        if dist <= 0:
+            #Circles are not touching
+            return None
+        norm = d / length if length > EPSILON else pg.Vector3(1, 0, 0) #Same Center
+        return dist, norm
+
+    #Any-Any
+    collision, simplex = GJK(objA, objB)
+    if not collision:
+        return None
+    return EPA(objA, objB, simplex)
+
 def drawPolytope(screen, polytope):
     for a in range(len(polytope)):
         b = (a + 1) % len(polytope)
         pg.draw.line(screen, "Orange", polytope[a][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2), polytope[b][:2] + pg.Vector2(WIDTH // 2, HEIGHT // 2))
     pg.draw.circle(screen, "Red", pg.Vector2(WIDTH // 2, HEIGHT // 2), 5)
 
-def resolveCollision(objA : Object, objB : Object, dist: float, norm: pg.Vector3):
-    invMassA = 1 / objA.mass if objA.fixed != True else 0
-    invMassB = 1 / objB.mass if objB.fixed != True else 0
+def det(a: pg.Vector3, b: pg.Vector3) -> float:
+    return a.x * b.y - a.y * b.x
 
-    dv = objB.vel - objA.vel
+def contactPoint(objA: Object, objB: Object, norm: pg.Vector3) -> pg.Vector3:
+    pointsA = objA.supportPoints(norm)
+    pointsB = objB.supportPoints(-norm)
+    tangent = pg.Vector3(-norm.y, norm.x, 0)
+
+    lo = max(min(p.dot(tangent) for p in pointsA), min(p.dot(tangent) for p in pointsB))
+    hi = min(max(p.dot(tangent) for p in pointsA), max(p.dot(tangent) for p in pointsB))
+    depth = (pointsA[0].dot(norm) + pointsB[0].dot(norm)) / 2
+
+    return tangent * ((lo + hi) / 2) + norm * depth
+
+def pointVel(obj: Object, r: pg.Vector3) -> pg.Vector3:
+    return obj.vel + pg.Vector3(-obj.angVel * r.y, obj.angVel * r.x, 0)
+
+def effectiveInvMass(objA: Object, objB: Object, rA: pg.Vector3, rB: pg.Vector3, dir: pg.Vector3) -> float:
+    return (objA.invMass + objB.invMass
+            + det(rA, dir) ** 2 * objA.invInertia
+            + det(rB, dir) ** 2 * objB.invInertia)
+
+def applyImpulse(objA: Object, objB: Object, rA: pg.Vector3, rB: pg.Vector3, impulse: pg.Vector3):
+    objA.vel -= impulse * objA.invMass
+    objA.angVel -= det(rA, impulse) * objA.invInertia
+    objB.vel += impulse * objB.invMass
+    objB.angVel += det(rB, impulse) * objB.invInertia
+
+def resolveCollision(objA : Object, objB : Object, dist: float, norm: pg.Vector3):
+    invMassA, invMassB = objA.invMass, objB.invMass
+
+    contact = contactPoint(objA, objB, norm)
+    rA = contact - objA.pos
+    rB = contact - objB.pos
+
+    dv = pointVel(objB, rB) - pointVel(objA, rA)
     vAlongNorm = norm.dot(dv)
 
-    if vAlongNorm >= 0:
-        return #Objects are already seperating
-    
-    e = 0.8 #Restitution, should be a formula
+    #Only push apart if approaching
+    if vAlongNorm < 0:
+        j = -(1 + RESTITUTION) * vAlongNorm / effectiveInvMass(objA, objB, rA, rB, norm)
+        applyImpulse(objA, objB, rA, rB, j * norm)
 
-    j = -(1 + e) * vAlongNorm
-    j /= invMassA + invMassB
+        #Friction
+        dv = pointVel(objB, rB,) - pointVel(objA, rA)
+        tangent = dv - norm * dv.dot(norm)
+        if tangent.length() > EPSILON:
+            tangent = tangent.normalize()
+            jt = -dv.dot(tangent) / effectiveInvMass(objA, objB, rA, rB, tangent)
+            jt = max(-FRICTION * j, min(jt, FRICTION * j))
+            applyImpulse(objA, objB, rA, rB, jt * tangent)
 
-    impulse = j * norm
-    objA.vel += invMassA * -impulse
-    objB.vel += invMassB * impulse
-
-    percent = 0.6
+    percent = 1 #Might need to be lower
     slop = 0.1
     correction = (max(dist - slop, 0) / (invMassA + invMassB)) * percent * norm
 
     objA.pos += invMassA * -correction
     objB.pos += invMassB * correction
 
-def hash_coord(x, y):
-    cell_x = int(x // CELL_SIZE)
-    cell_y = int(y // CELL_SIZE)
-    print(cell_x, cell_y)
+def findPairs(objects):
+    #Add to grid
+    grid = defaultdict(list)
+    for obj in objects:
+            min_x, max_x, min_y, max_y = obj.getMinMaxCells()
+            for x in range(min_x, max_x + 1):
+                 for y in range(min_y, max_y + 1):
+                    grid[(x, y)].append(obj)
+
+    #Find pairs from grid
+    pairs = set() #Doenst allow duplicates
+    for cell in grid.values():
+        for i in range(len(cell)):
+            for j in range(i + 1, len(cell)):
+                objA, objB = cell[i], cell[j]
+                if objA.fixed and objB.fixed:
+                    continue
+                pairs.add((objA, objB))
+
+    return pairs
