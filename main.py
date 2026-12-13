@@ -10,6 +10,7 @@ mouse_x, mouse_y = 0, 0
 objects = []
 
 pg.init()
+pg.display.set_caption("Fluid Simulator")
 screen = pg.display.set_mode((WIDTH, HEIGHT))
 clock = pg.time.Clock()
 font = pg.font.Font('freesansbold.ttf', 32)
@@ -24,15 +25,13 @@ objects.append(Rect(WIDTH, HEIGHT/2, 20, HEIGHT, 10, WALL_COLOUR, True)) #Right
 for i in range(10):
     for j in range(10):
         #objects.append(Circle((i * 35) + 200, (j * 35) + 200, 10, 15, "White", False))
-        #objects.append(Rect((i * 35) + 200, (j * 35) + 200, 10, 10, 15, "White", False))
+        #objects.append(Rect((i * 35) + 600, (j * 35) + 200, 10, 10, 15, "White", False))
         pass
 
 objects.append(Circle(850, 200, 20, 30, "Blue", False))
 objects.append(Rect(500, 700, 50, 50, 100, "Green", False))
 objects.append(Circle(100, 450, 60, 50, "White", False))
 objects.append(Circle(900, 500, 100, 70, "Purple", False))
-"""
-"""
 
 for obj in objects:
         obj.accel = pg.Vector3(0, 1000, 0)
@@ -69,9 +68,13 @@ while running:
     textRect_1 = text_1.get_rect().topleft = (5, 5)
     screen.blit(text_1, textRect_1)
 
-    text_2 = font.render(f"{len(objects) - 4} objects", True, "White")
+    text_2 = font.render(f"Objects: {len(objects) - 4}", True, "White")
     textRect_2 = text_2.get_rect().topleft = (5, 40)
     screen.blit(text_2, textRect_2)
+
+    text_3 = font.render(f"FPS: {clock.get_fps():.1f}", True, "White")
+    textRect_3 = text_3.get_rect().topleft = (5, 75)
+    screen.blit(text_3, textRect_3)
 
     pg.display.flip()
 

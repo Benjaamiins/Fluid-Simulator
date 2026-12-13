@@ -113,17 +113,74 @@ def EPA(s1, s2, simplex):
     #drawPolytope(screen, polytope)
     return minDist, minNorm
 
+
+def circleCircle(objA: Circle, objB: Circle):
+    d = objB.pos - objA.pos
+    length = d.length()
+    dist = objA.radius + objB.radius - length
+    if dist <= 0:
+        #Circles are not touching
+        return None
+    norm = d / length if length > EPSILON else pg.Vector3(1, 0, 0) #Same Center
+    return dist, norm
+
+def rectAxes(rect: Rect):
+    #Rotated axes
+    return pg.Vector3(1, 0, 0).rotate_z_rad(rect.angle), pg.Vector3(0, 1, 0).rotate_z_rad(rect.angle)
+
+def rectCircle(rect: Rect, circle: Circle):
+    ux, uy = rectAxes(rect)
+    d = circle.pos - rect.pos
+    lx, ly = d.dot(ux), d.dot(uy)
+
+    cx = max(-rect.width, min(lx, rect.width))
+    cy = max(-rect.height, min(ly, rect.height))
+
+    if cx != lx or cy != ly:
+        offX, offY = lx - cx, ly - cy
+        length = (offX ** 2 + offY ** 2) ** 0.5
+        if length >= circle.radius:
+            return None
+        return circle.radius - length, (ux * offX + uy * offY) / length
+
+    gapX = rect.width - abs(lx)
+    gapY = rect.height - abs(ly)
+    if gapX < gapY:
+        return circle.radius + gapX, ux * (1 if lx >= 0 else -1)
+    return circle.radius + gapY, uy * (1 if ly >= 0 else -1)
+
+def rectRect(objA: Rect, objB: Rect):
+    d = objB.pos - objA.pos
+    axesA, axesB = rectAxes(objA), rectAxes(objB)
+    minDist, minNorm = float("inf"), None
+
+    for axis in axesA + axesB:
+        extentA = objA.width * abs(axesA[0].dot(axis)) + objA.height * abs(axesA[1].dot(axis))
+        extentB = objB.width * abs(axesB[0].dot(axis)) + objB.height * abs(axesB[1].dot(axis))
+        gap = d.dot(axis)
+        overlap = extentA + extentB - abs(gap)
+        if overlap <= 0:
+            return None
+        if overlap < minDist:
+            minDist = overlap
+            minNorm = axis if gap >= 0 else -axis
+
+    return minDist, minNorm
+
 def collide(objA : Object, objB: Object):
     #Circle-Circle
     if isinstance(objA, Circle) and isinstance(objB, Circle):
-        d = objB.pos - objA.pos
-        length = d.length()
-        dist = objA.radius + objB.radius - length
-        if dist <= 0:
-            #Circles are not touching
-            return None
-        norm = d / length if length > EPSILON else pg.Vector3(1, 0, 0) #Same Center
-        return dist, norm
+        return circleCircle(objA, objB)
+    #Rect-Circle
+    if isinstance(objA, Rect) and isinstance(objB, Circle):
+            return rectCircle(objA, objB)
+    #Circle-Rect
+    if isinstance(objA, Circle) and isinstance(objB, Rect):
+            hit = rectCircle(objB, objA)
+            return (hit[0], -hit[1]) if hit else None
+    #Rect-Rect
+    if isinstance(objA, Rect) and isinstance(objB, Rect):
+            return rectRect(objA, objB)
 
     #Any-Any
     collision, simplex = GJK(objA, objB)
