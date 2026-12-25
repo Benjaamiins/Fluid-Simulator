@@ -1,10 +1,12 @@
 import pygame as pg
-from object import *
+from object import Circle, Rect
 from simulator import *
 from options import *
+from fluid import Fluid
 
 running = True
 dt = 0
+fluidClock = 0
 
 mouse_x, mouse_y = 0, 0
 objects = []
@@ -28,14 +30,20 @@ for i in range(10):
         #objects.append(Rect((i * 35) + 600, (j * 35) + 200, 10, 10, 15, "White", False))
         pass
 
+"""
 objects.append(Circle(850, 200, 20, 30, "Blue", False))
 objects.append(Rect(500, 700, 50, 50, 100, "Green", False))
 objects.append(Circle(100, 450, 60, 50, "White", False))
 objects.append(Circle(900, 500, 100, 70, "Purple", False))
+"""
 
 for obj in objects:
-        obj.accel = pg.Vector3(0, 1000, 0)
+        obj.accel = pg.Vector3(0, GRAVITY, 0)
 
+fluid = Fluid()
+fluid.addBlock(300, 50, 480, 400)
+
+#Main loop
 while running:
     for event in pg.event.get():
         if event.type == pg.QUIT:
@@ -44,7 +52,7 @@ while running:
         if event.type == pg.MOUSEBUTTONDOWN:
             if pg.mouse.get_pressed()[0]: #Left
                 newObj = Circle(mouse_x, mouse_y, 60, 50, "White", False)
-                newObj.accel = pg.Vector3(0, 1000, 0)
+                newObj.accel = pg.Vector3(0, GRAVITY, 0)
                 objects.append(newObj)
 
     mouse_x, mouse_y = pg.mouse.get_pos()
@@ -60,7 +68,13 @@ while running:
 
         for object in objects:
             object.update(step)
-                
+
+        fluidClock += step
+        while fluidClock >= FLUID_DT:
+            fluid.step(FLUID_DT)
+            fluidClock -= FLUID_DT
+            
+    fluid.draw(screen)
     for object in objects:
         object.draw(screen)
 
