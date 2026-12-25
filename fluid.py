@@ -1,6 +1,8 @@
+import math
 import numpy as np
 import pygame as pg
 from options import *
+from object import *
 
 def restDensity():
     reach = int(FLUID_H // FLUID_SPACING) + 1
@@ -13,7 +15,7 @@ def restDensity():
             if 0 < r < FLUID_H:
                 a = 1 - r / FLUID_H
                 density += a**2
-
+                
     return density
 
 class Fluid:
@@ -109,9 +111,98 @@ class Fluid:
     def surface(self, body, margin: float):
         pos = self.pos
         cx, cy = body.pos.x, body.pos.y
-        
 
-    def step(self, dt: float):
+        #Find bounding box extents
+        if isinstance(body, Circle):
+            ex = ey = body.radius
+        elif isinstance(body, Rect):
+            cos, sin = abs(math.cos(body.angle)), abs(math.sin(body.angle))
+            ex = body.width * cos + body.height * sin
+            ey = body.width * sin + body.height * cos
+        else:
+            return None #Object type not supported
+
+        #Broad phase using bounding box
+        idx = np.nonzero(
+            (np.abs(pos[:, 0] - cx) < ex + margin) &
+            (np.abs(pos[:, 1] - cy) < ey + margin)
+            )[0]
+        if not idx.size:
+            return None
+        dx, dy = pos[idx, 0] - cx, pos[idx, 1] - cy
+
+        #Narrow phase
+        if isinstance(body, Circle):
+            dist = np.hypot(dx, dy)
+            safe = np.where(dist > FLUID_EPSILON, dist, 1)
+            nx = np.where(dist > FLUID_EPSILON, dx / safe, 0)
+            ny = np.where(dist > FLUID_EPSILON, dy / safe, -1)
+            s = dist - body.radius
+        elif isinstance(body, Rect):
+            cos, sin = math.cos(body.angle), math.sin(body.angle)
+            localX, localY = dx * cos + dy * sin, -dx * sin + dy * cos #Rotate point so the rectangle essentialy loses its rotation
+
+            ox = localX - np.clip(localX, -body.width, body.width)
+            oy = localY - np.clip(localY, -body.height, body.height)
+            dist = np.hypot(ox, oy)
+            outside = dist > FLUID_EPSILON
+            safe = np.where(outside, dist, 1)
+            gapX, gapY = body.width - np.abs(localX), body.height - np.abs(localY)
+            sideX = gapX < gapY
+            nlx = np.where(outside, ox / safe, np.where(sideX, np.sign(localX) + (localX == 0), 0))
+            nly = np.where(outside, oy / safe, np.where(sideX, 0, np.sign(localY) + (localY == 0)))
+            s = np.where(outside, dist, -np.minimum(gapX, gapY))
+            nx, ny = nlx * cos - nly * sin, nlx * sin + nly * cos
+
+        keep = s < margin
+        return idx[keep], s[keep], nx[keep], ny[keep]
+
+    def pushBody(self, body, idx, pushX, pushY, contactX, contactY, dt):
+        if body.fixed:
+            return
+        impulseX, impulseY = -pushX * (FLUID_PARTICLE_MASS / dt), -pushY * (FLUID_PARTICLE_MASS / dt)
+        rx, ry = contactX - body.pos.x, contactY - body.pos.y
+        body.vel.x += impulseX.sum() * body.invMass
+        body.vel.y += impulseY.sum() * body.invMass
+        body.angVel += (rx * impulseY - ry * impulseX).sum() * body.invInertia
+
+    def collideBody(self, body, dt):
+        hit = self.surface(body, FLUID_PARTICLE_RADIUS)
+        if hit is None or not hit[0].size:
+            return
+        idx, s, nx, ny = hit
+        pos, vel = self.pos, self.vel
+
+        #Correct position
+        depth = FLUID_PARTICLE_RADIUS - s
+        pos[idx, 0] += nx * depth
+        pos[idx, 1] += ny * depth
+        contactX, contactY = pos[idx, 0] - nx * FLUID_PARTICLE_RADIUS, pos[idx, 1] - ny * FLUID_PARTICLE_RADIUS
+
+        #Velocity of contact point on body
+        bvx = body.vel.x - body.angVel * (contactY - body.pos.y)
+        bvy = body.vel.y + body.angVel * (contactX - body.pos.x)
+
+        relx, rely = vel[idx, 0] - bvx, vel[idx, 1] - bvy
+        into = nx * relx + ny * rely
+        approaching = into < 0
+        tx, ty = relx - into * nx, rely - into * ny #Tangential velocity
+        dvx = np.where(approaching, tx * (1 - FLUID_FRICTION), relx) - relx
+        dvy = np.where(approaching, ty * (1 - FLUID_FRICTION), rely) - rely
+
+        #Divide momentum by number of bodies
+        if not body.fixed:
+            share = body.mass / (body.mass + FLUID_PARTICLE_MASS * approaching.sum())
+            dvx *= share
+            dvy *= share
+
+        vel[idx, 0] += dvx
+        vel[idx, 1] += dvy
+
+        #Actually push the body
+        self.pushBody(body, idx, dvx * dt, dvy * dt, contactX, contactY, dt)
+
+    def step(self, dt: float, bodies: list):
         n = len(self.pos)
         pos = self.pos
 
@@ -147,3 +238,6 @@ class Fluid:
 
         #5 - Viscosity
         self.viscosity(i, j, unit, a, dt)
+
+        for body in bodies:
+            self.collideBody(body, dt)

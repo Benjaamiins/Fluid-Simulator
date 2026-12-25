@@ -30,11 +30,12 @@ for i in range(10):
         #objects.append(Rect((i * 35) + 600, (j * 35) + 200, 10, 10, 15, "White", False))
         pass
 
-"""
 objects.append(Circle(850, 200, 20, 30, "Blue", False))
-objects.append(Rect(500, 700, 50, 50, 100, "Green", False))
+objects.append(Rect(500, 300, 50, 50, 100, "Green", False))
+objects[5].angle = 0.2
 objects.append(Circle(100, 450, 60, 50, "White", False))
 objects.append(Circle(900, 500, 100, 70, "Purple", False))
+"""
 """
 
 for obj in objects:
@@ -71,7 +72,7 @@ while running:
 
         fluidClock += step
         while fluidClock >= FLUID_DT:
-            fluid.step(FLUID_DT)
+            fluid.step(FLUID_DT, objects)
             fluidClock -= FLUID_DT
             
     fluid.draw(screen)
